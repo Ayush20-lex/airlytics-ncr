@@ -154,6 +154,12 @@ def patch(path: Path, pairs: list[tuple[str, str]], label: str) -> None:
 def build_gap_catalogue(season: int, start: date, end: date) -> Path:
     src = CATALOG_EXT if CATALOG_EXT.exists() else CATALOG
     cat = json.loads(src.read_text(encoding="utf-8"))
+    if not any(st.get("seasons", {}).get(str(season)) for st in cat["stations"]):
+        raise SystemExit(
+            f"No stations configured for season {season} in {src.name}. "
+            "Generate or update the extended station catalogue with 18_extend_catalog.py "
+            "before refreshing the archive."
+        )
     cat["seasons"][str(season)] = {"window": [start.isoformat(), end.isoformat()]}
     out = DATA / "raw" / "stations" / "catalog_gap.json"
     out.write_text(json.dumps(cat), encoding="utf-8")
@@ -365,6 +371,15 @@ def main() -> int:
             run([sys.executable, str(SCRIPTS / "12_fetch_openmeteo_forecast.py"),
                  "--catalog", str(cat), "--seasons", str(season),
                  "--out", str(tmp / "fc"), "--force"])
+
+            # The fetcher can exit successfully without writing any rows.
+            # Fail before updating the archive when the required forecast is absent.
+            forecast_gap = tmp / "fc" / f"forecast_{season}.parquet"
+            if not forecast_gap.is_file() or forecast_gap.stat().st_size == 0:
+                raise SystemExit(
+                    f"No forecast data produced for season {season} "
+                    f"(missing or empty {forecast_gap.name}); archive left unchanged."
+                )
 
             obs_added = merge_observations(tmp / "obs", season)
             fc_added, new_end = merge_forecast(tmp / "fc", season)

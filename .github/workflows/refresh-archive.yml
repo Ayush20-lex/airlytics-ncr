@@ -25,11 +25,7 @@
 name: Refresh archive
 
 on:
-  schedule:
-    # 02:00 UTC = 07:30 IST, so a morning demo starts on data fetched overnight.
-    # OpenAQ publishes 36-48h behind CPCB regardless, so the hour matters less
-    # than the day; this one only has to miss everybody's working hours.
-    - cron: '0 2 * * *'
+  # Keep the daily schedule off until the first manual run passes.
   workflow_dispatch:
 
 # Two refreshes merging into the same season at once would interleave their
@@ -87,6 +83,9 @@ jobs:
             echo "::error::OPENAQ_API_KEY is not set in repository secrets, so there is nothing to fetch with. Add it under Settings -> Secrets and variables -> Actions."
             exit 1
           fi
+
+      - name: Generate the extended station catalogue
+        run: python ml_pipeline/scripts/18_extend_catalog.py
 
       - name: How far behind is the archive
         env:
